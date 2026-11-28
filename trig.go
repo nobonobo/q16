@@ -140,17 +140,27 @@ func cosSmall(x Fixed) Fixed {
 	return result
 }
 
-// atanSmall |x| <= 1 の範囲で atan を計算 (多項式近似)
+// atanSmall |x| <= 1 の範囲で atan を計算する (テイラー展開)
 func atanSmall(x Fixed) Fixed {
-	x2 := mulRound(x, x)
+	// 引数の半角化: atan(x) = 2 * atan(x / (1 + sqrt(1 + x^2)))
+	// 2回適用すると |x| <= 1 が 0.2 未満に縮み、
+	// テイラー展開が少ない項数で十分な精度になる。
+	t := x
+	for i := 0; i < 2; i++ {
+		t = divRound(t, FromInt(1)+Sqrt(FromInt(1)+mulRound(t, t)))
+	}
 
-	// atan(x) ≈ x * (π/4 + a*x²) / (1 + b*x²)
-	// a = b * π/4 となるように設計し、x=1 で完全に π/4 に一致させる
-	a := FromFloat32(0.27269)
-	b := FromFloat32(0.3472)
+	t2 := mulRound(t, t)
+	result := Zero
+	term := t
 
-	num := piQuart + mulRound(a, x2)
-	den := FromInt(1) + mulRound(b, x2)
+	for i := 1; i <= 9; i += 2 {
+		result = result + term
+		// 次の項: term *= -t^2 * (i / (i+2))
+		term = mulRound(term, t2)
+		term = mulRound(term, FromInt(i))
+		term = divRound(-term, FromInt(i+2))
+	}
 
-	return mulRound(x, divRound(num, den))
+	return result << 2
 }

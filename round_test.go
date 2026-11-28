@@ -37,6 +37,7 @@ func TestCeil(t *testing.T) {
 		// TODO: Add test cases.
 		{"test case 1", q16.FromFloat32(3.7), q16.FromInt(4)},
 		{"test case 2", q16.FromFloat32(-3.7), q16.FromInt(-3)},
+		{"saturate at MaxFixed", q16.MaxFixed - 100, q16.MaxFixed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -59,6 +60,7 @@ func TestRound(t *testing.T) {
 		{"test case 2", q16.FromFloat32(-3.7), q16.FromInt(-4)},
 		{"test case 3", q16.FromFloat32(3.4), q16.FromInt(3)},
 		{"test case 4", q16.FromFloat32(-3.4), q16.FromInt(-3)},
+		{"saturate at MaxFixed", q16.MaxFixed, q16.MaxFixed},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

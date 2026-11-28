@@ -48,7 +48,7 @@ func Format(v Fixed, n int) string {
 	frac := ux & 0xffff
 
 	scale := pow10[n]
-	dec := (frac * scale) >> 16 // frac * scale / 65536
+	dec := (uint64(frac) * uint64(scale)) >> 16 // frac * scale / 65536
 
 	var buf [32]byte
 	b := buf[:0]
@@ -65,7 +65,7 @@ func Format(v Fixed, n int) string {
 
 	b = append(b, '.')
 
-	div := scale / 10
+	div := uint64(scale) / 10
 	for div != 0 {
 		b = append(b, byte('0'+dec/div))
 		dec %= div
@@ -75,20 +75,51 @@ func Format(v Fixed, n int) string {
 	return string(b)
 }
 
+// degToRadQ32 π/180 in Q32.32 fixed point.
+const degToRadQ32 = int64(74961321) // round(π/180 * 2^32)
+
+// radToDegQ32 180/π in Q32.32 fixed point.
+const radToDegQ32 = int64(246083499208) // round(180/π * 2^32)
+
 // DegToRad degreeからradianに変換する (固定小数点数のみで高精度に計算)
 func DegToRad(deg Fixed) Fixed {
-	// deg × π / 180 を計算
-	// deg × π → Q32.32 → >> 16 で Q16.16
-	prod := int64(deg) * int64(pi)
-	result := Fixed((prod + (1 << 15)) >> 16) // deg × π in Q16.16
-	return divRound(result, FromInt(180))     // / 180
+	neg := deg < 0
+	mag := int64(deg)
+	if neg {
+		mag = -mag
+	}
+	// rad = deg * π / 180, computed in int64 so the
+	// intermediate cannot overflow for any Fixed input.
+	v := (mag*degToRadQ32 + (1 << 31)) >> 32
+	if neg {
+		v = -v
+	}
+	return Fixed(v)
 }
 
 // RadToDeg radianからdegreeに変換する (固定小数点数のみで高精度に計算)
+// Results beyond the Fixed range saturate.
 func RadToDeg(rad Fixed) Fixed {
-	// rad × 180 / π を計算
-	prod := int64(rad) * 180
-	return divRound(Fixed(prod), pi)
+	neg := rad < 0
+	mag := int64(rad)
+	if neg {
+		mag = -mag
+	}
+	// deg = rad * 180 / π. mag is split into whole and
+	// fractional parts so every product fits in int64.
+	hi := mag >> ShiftBits
+	lo := mag & (Scale - 1)
+	v := (hi*radToDegQ32+(1<<15))>>16 + (lo*radToDegQ32+(1<<31))>>32
+	if neg {
+		v = -v
+	}
+	if v > MaxInt32 {
+		return MaxFixed
+	}
+	if v < MinInt32 {
+		return MinFixed
+	}
+	return Fixed(v)
 }
 
 // FromInt int から Fixed を作成する
@@ -98,14 +129,7 @@ func FromInt(i int) Fixed {
 
 // FromFloat32 float32 から Fixed を作成する (四捨五入)
 func FromFloat32(f float32) Fixed {
-	v := int64(float64(f)*Scale + 0.5)
-	if v > MaxInt32 {
-		return MaxFixed
-	}
-	if v < MinInt32 {
-		return MinFixed
-	}
-	return Fixed(v)
+	return fromFloat64(float64(f))
 }
 
 func FromDuration(d time.Duration) Fixed {
@@ -132,14 +156,25 @@ func FromDuration(d time.Duration) Fixed {
 
 // FromFloat64 float64 から Fixed を作成する (四捨五入)
 func FromFloat64(f float64) Fixed {
-	v := int64(f*Scale + 0.5)
+	return fromFloat64(f)
+}
+
+// fromFloat64 rounds half away from zero, so negative
+// values round symmetrically with positive ones.
+func fromFloat64(f float64) Fixed {
+	v := f * Scale
+	if v >= 0 {
+		v += 0.5
+	} else {
+		v -= 0.5
+	}
 	if v > MaxInt32 {
 		return MaxFixed
 	}
 	if v < MinInt32 {
 		return MinFixed
 	}
-	return Fixed(v)
+	return Fixed(int64(v))
 }
 
 // Float32 Fixed を float32 に変換する

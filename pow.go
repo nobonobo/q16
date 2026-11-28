@@ -7,6 +7,10 @@ var (
 	ln2Inv = FromFloat32(1.44269504088896) // 1/ln(2) = log₂(e)
 )
 
+// ln2Q32 ln(2) in Q32.32 fixed point, for the Exp
+// range reduction (k * ln(2) keeps sub-LSB precision).
+const ln2Q32 = int64(2977044472) // round(ln(2) * 2^32)
+
 // mulRound 四捨五入を行う乗算
 func mulRound(a, b Fixed) Fixed {
 	prod := int64(a) * int64(b)
@@ -55,7 +59,7 @@ func Exp(x Fixed) Fixed {
 	k := int32(kFixed >> ShiftBits)
 
 	// f = x - k * ln(2)
-	f := x - mulRound(kFixed, ln2)
+	f := x - Fixed((int64(k)*ln2Q32+(1<<15))>>16)
 
 	// e^f をホーナー法で計算 (6次テイラー展開)
 	// e^f ≈ 1 + f + f^2/2 + f^3/6 + f^4/24 + f^5/120 + f^6/720
@@ -86,7 +90,10 @@ func Exp(x Fixed) Fixed {
 		}
 		result = result << uint(k)
 	} else {
-		result = result >> uint(-k)
+		shift := uint(-k)
+		// Round instead of truncating: a plain shift
+		// would discard up to 2^shift counts of result.
+		result = Fixed((int64(result) + (1 << (shift - 1))) >> shift)
 	}
 
 	return result
@@ -135,7 +142,7 @@ func Log(x Fixed) Fixed {
 	result = result + result // *2
 
 	// ln(x) = ln(m) + e*ln(2)
-	return result + mulRound(FromInt(int(e)), ln2)
+	return result + Fixed((int64(e)*ln2Q32+(1<<15))>>16)
 }
 
 // Log2 log₂(x) を計算する (Q16.16 → Q16.16)

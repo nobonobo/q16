@@ -97,6 +97,9 @@ func TestAtan(t *testing.T) {
 		{"atan(0) = 0", q16.FromInt(0), q16.FromInt(0)},
 		{"atan(1) = 45deg", q16.FromInt(1), q16.DegToRad(q16.FromInt(45))},
 		{"atan(-1) = -45deg", q16.FromInt(-1), q16.DegToRad(q16.FromInt(-45))},
+		{"atan(0.5)", q16.FromFloat64(0.5), q16.FromFloat64(0.4636476090008061)},
+		{"atan(-0.5)", q16.FromFloat64(-0.5), q16.FromFloat64(-0.4636476090008061)},
+		{"atan(2)", q16.FromFloat64(2), q16.FromFloat64(1.1071487177940904)},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

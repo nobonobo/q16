@@ -13,11 +13,17 @@ func Ceil(x Fixed) Fixed {
 	if x&Mask == 0 {
 		return x
 	}
+	if x >= MaxFixed-Mask {
+		return MaxFixed // 結果が範囲を超える場合はサチュレート
+	}
 	return Floor(x) + Scale
 }
 
 // Round xを四捨五入 (最も近い整数へ、.5 は正方向に丸め)
 func Round(x Fixed) Fixed {
+	if x > MaxFixed-Fixed(Scale/2) {
+		return MaxFixed // x + Scale/2 がオーバーフローする範囲はサチュレート
+	}
 	return Floor(x + Fixed(Scale/2))
 }
 
